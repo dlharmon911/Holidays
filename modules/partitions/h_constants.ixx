@@ -1,12 +1,15 @@
-export module gravity:constants;
+export module holidays:constants;
 
 import :common;
 
-namespace GRAVITY
+namespace HOLIDAYS
 {
 	export constexpr std::uint32_t APP_FLAG_RUNNING{ 1 << 0 };
 	export constexpr std::uint32_t APP_FLAG_UPDATE{ 1 << 1 };
-	export constexpr std::string_view APP_NAME{ "Gravity" };
+    export constexpr std::uint32_t APP_FLAG_WINDOW_FULL_SCREEN{ 1 << 2 };
+	export constexpr std::uint32_t APP_FLAG_SHADER_FULL_SCREEN{ 1 << 3 };
+
+	export constexpr std::string_view APP_NAME{ "Holidays" };
 	export constexpr std::int32_t APP_DISPLAY_WIDTH{ 1200 };
 	export constexpr std::int32_t APP_DISPLAY_HEIGHT{ 800 };
 	export constexpr std::int32_t APP_DISPLAY_FLAGS
@@ -16,7 +19,7 @@ namespace GRAVITY
         ALLEGRO::DISPLAY_FLAG_OPENGL | 
         ALLEGRO::DISPLAY_FLAG_PROGRAMMABLE_PIPELINE
     };
-	export constexpr double APP_TIMER_FPS{ 60.0 };
+
 	export constexpr std::size_t APP_MESH_COUNT{ 6 };
 	export constexpr std::size_t APP_ROTATION_STEPS{ 64 };
 	export constexpr float APP_ROTATION_STEP{ 2.0f * static_cast<float>(ALLEGRO::PI) / static_cast<float>(APP_MESH_COUNT) / static_cast<float>(APP_ROTATION_STEPS) };
@@ -47,6 +50,16 @@ namespace GRAVITY
 		"snowy_tree",
 		"snow_flake_blizzard"
 	};
+
+	export const std::array<std::string_view, BITMAP_SHADER_COUNT> SHADER_TITLES
+    {
+        "Cozy Fireplace",
+        "Santa's Sleigh Ride",
+        "Snow Flake",
+        "Snow Globe",
+        "Snowy Tree",
+        "Snow Flake Blizzard"
+    };
 
     // Define inline GLSL vertex shader
     export const std::string MAIN_VERTEX_SHADER_SOURCE

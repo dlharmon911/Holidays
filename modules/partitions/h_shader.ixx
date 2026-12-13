@@ -1,9 +1,9 @@
-export module gravity:shader;
+export module holidays:shader;
 
 import :common;
 import :constants;
 
-namespace gravity
+namespace holidays
 {
 	export using shader_t = ALLEGRO::SHADER;
 
@@ -93,21 +93,21 @@ namespace gravity
 				return true;
 			}
 
-			export auto load(std::array<shader_t, GRAVITY::BITMAP_SHADER_COUNT>& shaders) -> bool
+			export auto load(std::array<shader_t, HOLIDAYS::BITMAP_SHADER_COUNT>& shaders) -> bool
 			{
-				for (std::size_t i = 0; i < GRAVITY::BITMAP_SHADER_COUNT; ++i)
+				for (std::size_t i = 0; i < HOLIDAYS::BITMAP_SHADER_COUNT; ++i)
 				{
-					const std::string& filename = std::string("assets/shaders/") + std::string(GRAVITY::SHADER_NAMES[i]) + std::string(".txt");
+					const std::string& filename = std::string("assets/shaders/") + std::string(HOLIDAYS::SHADER_NAMES[i]) + std::string(".txt");
 					std::string fragment_text;
 					std::string mid;
-					std::string vertex_text = GRAVITY::BITMAP_VERTEX_SHADER_SOURCE;
+					std::string vertex_text = HOLIDAYS::BITMAP_VERTEX_SHADER_SOURCE;
 
 					if (!load_text(mid, filename))
 					{
 						return false;
 					}
 
-					fragment_text += GRAVITY::BITMAP_FRAGMENT_SHADER_SOURCE_START + mid + GRAVITY::BITMAP_FRAGMENT_SHADER_SOURCE_END;
+					fragment_text += HOLIDAYS::BITMAP_FRAGMENT_SHADER_SOURCE_START + mid + HOLIDAYS::BITMAP_FRAGMENT_SHADER_SOURCE_END;
 					
 					if (!shader::build(shaders[i], vertex_text, fragment_text))
 					{

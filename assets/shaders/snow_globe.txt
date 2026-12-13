@@ -213,7 +213,7 @@ vec3 renderInsideSnow(vec3 ro, vec3 rd, float tEnter, float tExit, vec3 center, 
         
         // Keep snow above the inner ground mound and inside the sphere
         if (length(rel) < radius - 0.04 && p.y > -0.34) {
-            // Swirling vortex + downward gravity motion
+            // Swirling vortex + downward holidays motion
             vec3 swirlP = rel;
             float vortexAngle = u_time * 0.9 - rel.y * 1.4;
             swirlP.xz *= rot(vortexAngle);

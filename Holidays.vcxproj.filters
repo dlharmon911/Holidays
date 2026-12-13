@@ -18,30 +18,33 @@
     <Filter Include="Asset Files\Shader Files">
       <UniqueIdentifier>{cb8ec53f-fed8-45f0-ab63-249128fb39f8}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Resource Files">
+      <UniqueIdentifier>{0ac0d077-cffe-48d9-9156-5b99539f22aa}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="src\main.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="modules\gravity.ixx">
+    <ClCompile Include="modules\holidays.ixx">
       <Filter>Module Files</Filter>
     </ClCompile>
-    <ClCompile Include="modules\partitions\g_app.ixx">
+    <ClCompile Include="modules\partitions\h_app.ixx">
       <Filter>Module Files\Partition Files</Filter>
     </ClCompile>
-    <ClCompile Include="modules\partitions\g_common.ixx">
+    <ClCompile Include="modules\partitions\h_common.ixx">
       <Filter>Module Files\Partition Files</Filter>
     </ClCompile>
-    <ClCompile Include="modules\partitions\g_constants.ixx">
+    <ClCompile Include="modules\partitions\h_constants.ixx">
       <Filter>Module Files\Partition Files</Filter>
     </ClCompile>
-    <ClCompile Include="modules\partitions\g_mesh.ixx">
+    <ClCompile Include="modules\partitions\h_mesh.ixx">
       <Filter>Module Files\Partition Files</Filter>
     </ClCompile>
-    <ClCompile Include="modules\partitions\g_shader.ixx">
+    <ClCompile Include="modules\partitions\h_shader.ixx">
       <Filter>Module Files\Partition Files</Filter>
     </ClCompile>
-    <ClCompile Include="modules\partitions\g_shape.ixx">
+    <ClCompile Include="modules\partitions\h_shape.ixx">
       <Filter>Module Files\Partition Files</Filter>
     </ClCompile>
   </ItemGroup>
@@ -67,5 +70,16 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="packages.config" />
+    <None Include="README.md" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="resource.h">
+      <Filter>Resource Files</Filter>
+    </ClInclude>
+  </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="Resources.rc">
+      <Filter>Resource Files</Filter>
+    </ResourceCompile>
   </ItemGroup>
 </Project>

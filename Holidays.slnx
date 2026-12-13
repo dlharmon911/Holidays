@@ -3,5 +3,6 @@
     <Platform Name="x64" />
     <Platform Name="x86" />
   </Configurations>
-  <Project Path="Holidays.vcxproj" />
+  <Project Path="../Allegro/Allegro.vcxproj" Id="0f639c71-a158-4c08-aa5a-15872770667e" />
+  <Project Path="Holidays.vcxproj" Id="88c4fff3-0b10-4edd-b631-dd5a3fd4f422" />
 </Solution>

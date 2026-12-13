@@ -157,13 +157,13 @@
     </Manifest>
   </ItemDefinitionGroup>
   <ItemGroup>
-    <ClCompile Include="modules\gravity.ixx" />
-    <ClCompile Include="modules\partitions\g_app.ixx" />
-    <ClCompile Include="modules\partitions\g_common.ixx" />
-    <ClCompile Include="modules\partitions\g_constants.ixx" />
-    <ClCompile Include="modules\partitions\g_mesh.ixx" />
-    <ClCompile Include="modules\partitions\g_shader.ixx" />
-    <ClCompile Include="modules\partitions\g_shape.ixx" />
+    <ClCompile Include="modules\holidays.ixx" />
+    <ClCompile Include="modules\partitions\h_app.ixx" />
+    <ClCompile Include="modules\partitions\h_common.ixx" />
+    <ClCompile Include="modules\partitions\h_constants.ixx" />
+    <ClCompile Include="modules\partitions\h_mesh.ixx" />
+    <ClCompile Include="modules\partitions\h_shader.ixx" />
+    <ClCompile Include="modules\partitions\h_shape.ixx" />
     <ClCompile Include="src\main.cpp" />
   </ItemGroup>
   <ItemGroup>
@@ -176,6 +176,18 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="packages.config" />
+    <None Include="README.md" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Allegro\Allegro.vcxproj">
+      <Project>{0f639c71-a158-4c08-aa5a-15872770667e}</Project>
+    </ProjectReference>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="resource.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="Resources.rc" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

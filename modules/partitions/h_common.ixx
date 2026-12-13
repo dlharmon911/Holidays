@@ -1,4 +1,4 @@
-export module gravity:common;
+export module holidays:common;
 
 export import allegro;
 export import allegro.acodec_addon;

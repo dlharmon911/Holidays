@@ -1,4 +1,4 @@
-export module gravity;
+export module holidays;
 
 export import :common;
 export import :constants;

@@ -1,8 +1,8 @@
-export module gravity:mesh;
+export module holidays:mesh;
 
 import :common;
 
-namespace gravity
+namespace holidays
 {
 	struct mesh_t
 	{

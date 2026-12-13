@@ -1,16 +1,17 @@
-export module gravity:shape;
+export module holidays:shape;
 
 import :common;
 import :constants;
 import :mesh;
 
-namespace gravity::shape
+namespace holidays::shape
 {
-	export auto build(std::array<mesh_t, GRAVITY::APP_MESH_COUNT>& meshes) -> bool
+	export auto build(std::array<mesh_t, HOLIDAYS::APP_MESH_COUNT>& meshes) -> bool
 	{
+		float desired_width = 2.0f;
 		float pi2 = static_cast<float>(ALLEGRO::PI) * 2.0f;
 
-		std::array<float, GRAVITY::APP_MESH_COUNT> angles
+		std::array<float, HOLIDAYS::APP_MESH_COUNT> angles
 		{
 			pi2 / 8.0f,
 			pi2 / 4.0f,
@@ -22,7 +23,7 @@ namespace gravity::shape
 
 		for (size_t i = 0; i < meshes.size(); ++i)
 		{
-			float radius = 1.25f;
+			float radius = 0.5f * desired_width;
 			size_t outer_points = 4 + i;
 			std::vector<ALLEGRO::VERTEX> vertices
 			{
@@ -36,6 +37,10 @@ namespace gravity::shape
 
 			float angle = 0;
 			float angle_increment = 2.0f * static_cast<float>(ALLEGRO::PI) / static_cast<float>(outer_points);
+			float max_x = -std::numeric_limits<float>::infinity();
+			float min_x = std::numeric_limits<float>::infinity();
+			float max_y = -std::numeric_limits<float>::infinity();
+			float min_y = std::numeric_limits<float>::infinity();
 
 			for (size_t j = 0; j < outer_points; ++j)
 			{
@@ -47,31 +52,34 @@ namespace gravity::shape
 				float uv_y = y;
 				vertices.push_back({ x, y, 0.0f, uv_x, uv_y,{ 1.0f, 1.0f, 1.0f, 1.0f } });
 
+				if (x > max_x) max_x = x;
+				if (x < min_x) min_x = x;
+				if (y > max_y) max_y = y;
+				if (y < min_y) min_y = y;
+
 				angle += angle_increment;
-			}
-
-			float max_x = -std::numeric_limits<float>::infinity();
-			float min_x = std::numeric_limits<float>::infinity();
-			float max_y = -std::numeric_limits<float>::infinity();
-			float min_y = std::numeric_limits<float>::infinity();
-
-			for (const auto& vertex : vertices)
-			{
-				if (vertex.x > max_x) max_x = vertex.x;
-				if (vertex.x < min_x) min_x = vertex.x;
-				if (vertex.y > max_y) max_y = vertex.y;
-				if (vertex.y < min_y) min_y = vertex.y;
 			}
 
 			float width = max_x - min_x;
 			float height = max_y - min_y;
 
+			// normalize size to 1
+			if (fabs(desired_width - width) > 0.0001f || fabs(desired_width - height) > 0.0001f)
+			{
+				float scale_x = desired_width / width;
+				float scale_y = desired_width / height;
+
+				for (auto& vertex : vertices)
+				{
+					vertex.x *= scale_x;
+					vertex.y *= scale_y;
+				}
+			}
+
 			for (auto& vertex : vertices)
 			{
-				float uv_x = (vertex.x - min_x) / width;
-				float uv_y = (vertex.y - min_y) / height;
-				vertex.u = uv_x;
-				vertex.v = uv_y;
+				vertex.u = (vertex.x / desired_width) + 0.5f;
+				vertex.v = (vertex.y / desired_width) + 0.5f;
 			}
 
 			std::vector<int32_t> indices;
