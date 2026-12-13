@@ -1,0 +1,377 @@
+// 3D Christmas Snowglobe - Pure Procedural GLSL for Shadertoy
+// Features: Raymarched glass dome with Fresnel reflections, carved wooden base,
+// miniature snowman, pine tree, candy cane, and 3D swirling snowflakes inside.
+// No external textures or channels required!
+
+#define MAX_STEPS 110
+#define MAX_DIST 30.0
+#define SURF_DIST 0.0015
+#define PI 3.14159265359
+
+// --- Hash & Noise Utilities ---
+float hash11(float p) {
+    p = fract(p * 0.1031);
+    p *= p + 33.33;
+    p *= p + p;
+    return fract(p);
+}
+
+vec3 hash33(vec3 p3) {
+    p3 = fract(p3 * vec3(0.1031, 0.1030, 0.0973));
+    p3 += dot(p3, p3.yxz + 33.33);
+    return fract((p3.xxy + p3.yxx) * p3.zyx);
+}
+
+float noise(vec3 p) {
+    vec3 i = floor(p);
+    vec3 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(
+        mix(mix(hash11(dot(i, vec3(1, 57, 113))), hash11(dot(i + vec3(1, 0, 0), vec3(1, 57, 113))), f.x),
+            mix(hash11(dot(i + vec3(0, 1, 0), vec3(1, 57, 113))), hash11(dot(i + vec3(1, 1, 0), vec3(1, 57, 113))), f.x), f.y),
+        mix(mix(hash11(dot(i + vec3(0, 0, 1), vec3(1, 57, 113))), hash11(dot(i + vec3(1, 0, 1), vec3(1, 57, 113))), f.x),
+            mix(hash11(dot(i + vec3(0, 1, 1), vec3(1, 57, 113))), hash11(dot(i + vec3(1, 1, 1), vec3(1, 57, 113))), f.x), f.y),
+        f.z
+    );
+}
+
+mat2 rot(float a) {
+    float s = sin(a), c = cos(a);
+    return mat2(c, -s, s, c);
+}
+
+// --- SDF Primitives ---
+float sdSphere(vec3 p, float r) {
+    return length(p) - r;
+}
+
+float sdCylinder(vec3 p, float r, float h) {
+    vec2 d = abs(vec2(length(p.xz), p.y)) - vec2(r, h);
+    return min(max(d.x, d.y), 0.0) + length(max(d, 0.0));
+}
+
+float sdRoundCylinder(vec3 p, float ra, float rb, float h) {
+    vec2 d = vec2(length(p.xz) - ra + rb, abs(p.y) - h + rb);
+    return min(max(d.x, d.y), 0.0) + length(max(d, 0.0)) - rb;
+}
+
+float sdCone(vec3 p, vec2 c, float h) {
+    vec2 q = h * vec2(c.x / c.y, -1.0);
+    vec2 w = vec2(length(p.xz), p.y);
+    vec2 a = w - q * clamp(dot(w, q) / dot(q, q), 0.0, 1.0);
+    vec2 b = w - q * vec2(clamp(w.x / q.x, 0.0, 1.0), 1.0);
+    float k = sign(q.y);
+    float d = min(dot(a, a), dot(b, b));
+    float s = max(k * (w.x * q.y - w.y * q.x), k * (w.y - q.y));
+    return sqrt(d) * sign(s);
+}
+
+float sdCapsule(vec3 p, vec3 a, vec3 b, float r) {
+    vec3 pa = p - a, ba = b - a;
+    float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
+    return length(pa - ba * h) - r;
+}
+
+float sdTorus(vec3 p, vec2 t) {
+    vec2 q = vec2(length(p.xz) - t.x, p.y);
+    return length(q) - t.y;
+}
+
+// --- Opaque Scene Mapping (Everything except the glass shell) ---
+// Materials:
+// 1 = Pedestal Wood, 2 = Gold Trim, 3 = Inner Snow Ground, 4 = Snowman White,
+// 5 = Coal Eyes/Buttons, 6 = Carrot Nose, 7 = Scarf/Candy Red, 8 = Pine Tree, 9 = Tabletop
+vec2 mapOpaque(vec3 p) {
+    // Globe center is at (0, 0.35, 0) with radius 1.15
+    vec3 gc = vec3(0.0, 0.35, 0.0);
+    float globeR = 1.15;
+
+    // 1. Tabletop Floor
+    vec2 res = vec2(p.y + 0.95, 9.0);
+
+    // 2. Carved Wooden Pedestal Base
+    float baseMain = sdRoundCylinder(p - vec3(0.0, -0.78, 0.0), 0.92, 0.06, 0.17);
+    float baseMid  = sdRoundCylinder(p - vec3(0.0, -0.58, 0.0), 0.80, 0.04, 0.08);
+    float dWood = min(baseMain, baseMid);
+    if (dWood < res.x) res = vec2(dWood, 1.0);
+
+    // Gold Brass Rim Collar where glass meets base
+    float dGold = sdTorus(p - vec3(0.0, -0.49, 0.0), vec2(0.78, 0.032));
+    if (dGold < res.x) res = vec2(dGold, 2.0);
+
+    // 3. Interior Snow Mound (clipped to stay inside the glass sphere)
+    float moundHeight = -0.36 + 0.07 * cos(length(p.xz) * 2.8) + noise(p * 5.0) * 0.025;
+    float dSnowPlane = p.y - moundHeight;
+    float dInnerClip = sdSphere(p - gc, globeR - 0.02);
+    float dInnerSnow = max(dSnowPlane, dInnerClip);
+    if (dInnerSnow < res.x) res = vec2(dInnerSnow, 3.0);
+
+    // 4. Miniature Snowman (positioned slightly left-front)
+    vec3 smP = p - vec3(-0.24, -0.32, 0.12);
+    smP.xz *= rot(-0.35);
+    float smBot = sdSphere(smP - vec3(0.0, 0.14, 0.0), 0.17);
+    float smMid = sdSphere(smP - vec3(0.0, 0.36, 0.0), 0.125);
+    float smTop = sdSphere(smP - vec3(0.0, 0.53, 0.0), 0.09);
+    float dSnowman = min(smBot, min(smMid, smTop));
+    if (dSnowman < res.x) res = vec2(dSnowman, 4.0);
+
+    // Snowman Top Hat & Coal Buttons/Eyes
+    float hatBrim = sdCylinder(smP - vec3(0.0, 0.605, 0.0), 0.105, 0.012);
+    float hatTop  = sdCylinder(smP - vec3(0.0, 0.67, 0.0), 0.068, 0.06);
+    float eyeL = sdSphere(smP - vec3(-0.032, 0.55, 0.082), 0.012);
+    float eyeR = sdSphere(smP - vec3( 0.032, 0.55, 0.082), 0.012);
+    float btn1 = sdSphere(smP - vec3(0.0, 0.39, 0.122), 0.013);
+    float btn2 = sdSphere(smP - vec3(0.0, 0.33, 0.122), 0.013);
+    float dCoal = min(min(hatBrim, hatTop), min(min(eyeL, eyeR), min(btn1, btn2)));
+    if (dCoal < res.x) res = vec2(dCoal, 5.0);
+
+    // Carrot Nose
+    vec3 noseP = smP - vec3(0.0, 0.525, 0.11);
+    noseP.yz *= rot(PI * 0.5);
+    float dCarrot = sdCone(noseP, vec2(0.018, 0.08), 0.08);
+    if (dCarrot < res.x) res = vec2(dCarrot, 6.0);
+
+    // Red Scarf & Hat Ribbon
+    float scarfRing = sdTorus(smP - vec3(0.0, 0.455, 0.0), vec2(0.088, 0.02));
+    float scarfTail = sdCapsule(smP, vec3(0.06, 0.45, 0.05), vec3(0.11, 0.32, 0.08), 0.018);
+    float hatBand   = sdCylinder(smP - vec3(0.0, 0.625, 0.0), 0.071, 0.012);
+    float dRed = min(min(scarfRing, scarfTail), hatBand);
+    if (dRed < res.x) res = vec2(dRed, 7.0);
+
+    // 5. Miniature Pine Tree (positioned right-back)
+    vec3 trP = p - vec3(0.32, -0.34, -0.14);
+    float dTree = 1e5;
+    for (int i = 0; i < 3; i++) {
+        float fi = float(i);
+        vec3 cp = trP - vec3(0.0, 0.34 + fi * 0.21, 0.0);
+        float angle = atan(cp.z, cp.x);
+        float flutes = sin(angle * 8.0 + fi) * 0.015 * length(cp.xz);
+        float cone = sdCone(cp, vec2(0.28 - fi * 0.055, 0.36 - fi * 0.04), 0.36 - fi * 0.04) + flutes;
+        dTree = min(dTree, cone);
+    }
+    if (dTree < res.x) res = vec2(dTree, 8.0);
+
+    // 6. Candy Cane (front-right)
+    vec3 ccP = p - vec3(0.24, -0.32, 0.34);
+    ccP.xz *= rot(0.5);
+    ccP.xy *= rot(-0.15);
+    float caneStem = sdCapsule(ccP, vec3(0.0, 0.0, 0.0), vec3(0.0, 0.24, 0.0), 0.022);
+    // Curved hook at top
+    vec3 hookP = ccP - vec3(0.055, 0.24, 0.0);
+    float hookArc = abs(length(hookP.xy) - 0.055);
+    if (hookP.y < 0.0) hookArc = length(hookP.xy - vec2(0.055, 0.0));
+    float caneHook = length(vec2(hookArc, hookP.z)) - 0.022;
+    float dCane = min(caneStem, caneHook);
+    if (dCane < res.x) res = vec2(dCane, 10.0);
+
+    return res;
+}
+
+vec3 getNormal(vec3 p) {
+    vec2 e = vec2(0.0015, 0.0);
+    return normalize(vec3(
+        mapOpaque(p + e.xyy).x - mapOpaque(p - e.xyy).x,
+        mapOpaque(p + e.yxy).x - mapOpaque(p - e.yxy).x,
+        mapOpaque(p + e.yyx).x - mapOpaque(p - e.yyx).x
+    ));
+}
+
+float calcShadow(vec3 ro, vec3 rd) {
+    float res = 1.0;
+    float t = 0.02;
+    for (int i = 0; i < 28; i++) {
+        float h = mapOpaque(ro + rd * t).x;
+        res = min(res, 10.0 * h / t);
+        t += clamp(h, 0.015, 0.15);
+        if (res < 0.001 || t > 3.5) break;
+    }
+    return clamp(res, 0.0, 1.0);
+}
+
+// --- Ray-Sphere Intersection for the Glass Dome ---
+// Returns vec2(tNear, tFar), or vec2(-1.0) if missed
+vec2 intersectSphere(vec3 ro, vec3 rd, vec3 center, float radius) {
+    vec3 oc = ro - center;
+    float b = dot(oc, rd);
+    float c = dot(oc, oc) - radius * radius;
+    float h = b * b - c;
+    if (h < 0.0) return vec2(-1.0);
+    h = sqrt(h);
+    return vec2(-b - h, -b + h);
+}
+
+// --- 3D Volumetric Swirling Snow inside the Globe ---
+vec3 renderInsideSnow(vec3 ro, vec3 rd, float tEnter, float tExit, vec3 center, float radius) {
+    vec3 snowGlow = vec3(0.0);
+    int steps = 28;
+    float dt = (tExit - tEnter) / float(steps);
+    
+    for (int i = 0; i < 28; i++) {
+        float t = tEnter + (float(i) + 0.5) * dt;
+        vec3 p = ro + rd * t;
+        vec3 rel = p - center;
+        
+        // Keep snow above the inner ground mound and inside the sphere
+        if (length(rel) < radius - 0.04 && p.y > -0.34) {
+            // Swirling vortex + downward gravity motion
+            vec3 swirlP = rel;
+            float vortexAngle = u_time * 0.9 - rel.y * 1.4;
+            swirlP.xz *= rot(vortexAngle);
+            swirlP.y += u_time * 0.42;
+            
+            // 3D Grid of Snowflakes
+            vec3 grid = swirlP * 7.5;
+            vec3 id = floor(grid);
+            vec3 f = fract(grid) - 0.5;
+            vec3 rnd = hash33(id);
+            
+            if (rnd.x > 0.58) {
+                vec3 flakeOffset = (rnd - 0.5) * 0.65;
+                float dFlake = length(f - flakeOffset);
+                float flake = smoothstep(0.14, 0.02, dFlake);
+                snowGlow += vec3(0.95, 0.98, 1.0) * flake * dt * 2.2;
+            }
+        }
+    }
+    return snowGlow;
+}
+
+// --- Warm Cozy Holiday Background Bokeh ---
+vec3 renderRoomBackdrop(vec3 rd) {
+    // Deep warm burgundy/midnight winter room gradient
+    vec3 bg = mix(vec3(0.05, 0.04, 0.08), vec3(0.14, 0.06, 0.08), smoothstep(-0.3, 0.5, rd.y));
+    
+    // Out-of-focus Christmas tree bokeh lights in background
+    vec2 uv = rd.xy / (abs(rd.z) + 0.6);
+    for (int i = 0; i < 14; i++) {
+        float fi = float(i);
+        vec2 bPos = vec2(
+            sin(fi * 2.3 + 0.5) * 0.75,
+            cos(fi * 1.7) * 0.38 + 0.1
+        );
+        float d = length(uv - bPos);
+        float disk = smoothstep(0.065, 0.045, d) * 0.25 + exp(-d * 18.0) * 0.18;
+        vec3 bCol = vec3(1.0, 0.75, 0.3);
+        if (mod(fi, 3.0) == 1.0) bCol = vec3(0.95, 0.22, 0.2);
+        if (mod(fi, 3.0) == 2.0) bCol = vec3(0.2, 0.85, 0.45);
+        float twinkle = 0.7 + 0.3 * sin(u_time * 2.2 + fi * 1.9);
+        bg += bCol * disk * twinkle;
+    }
+    return bg;
+}
+
+void mainImage(out vec4 fragColor, in vec2 fragCoord) {
+    vec2 uv = (fragCoord - 0.5 * u_resolution.xy) / u_resolution.y;
+
+    // Gentle orbiting camera
+    float camAngle = sin(u_time * 0.35) * 0.65;
+	vec3 ro = vec3(sin(camAngle) * 3.1, 0.45, cos(camAngle) * 3.1);
+vec3 target = vec3(0.0, 0.05, 0.0);
+vec3 fwd = normalize(target - ro);
+vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), fwd));
+vec3 up = cross(fwd, right);
+vec3 rd = normalize(fwd + uv.x * right + uv.y * up);
+// Check intersection with Glass Globe Sphere
+vec3 globeCenter = vec3(0.0, 0.35, 0.0);
+float globeRadius = 1.15;
+vec2 glassHit = intersectSphere(ro, rd, globeCenter, globeRadius);
+// Raymarch opaque scene (base, tabletop, and objects inside globe)
+float t = 0.0;
+float matID = 0.0;
+for (int i = 0; i < MAX_STEPS; i++) {
+vec3 p = ro + rd * t;
+vec2 d = mapOpaque(p);
+if (d.x < SURF_DIST) {
+matID = d.y;
+break;
+}
+t += d.x;
+if (t > MAX_DIST) break;
+}
+vec3 col = renderRoomBackdrop(rd);
+vec3 lightDir = normalize(vec3(0.65, 0.85, 0.7));
+if (t < MAX_DIST) {
+vec3 p = ro + rd * t;
+vec3 n = getNormal(p);
+float diff = max(dot(n, lightDir), 0.0);
+float sh = calcShadow(p + n * 0.005, lightDir);
+float spec = pow(max(dot(reflect(-lightDir, n), -rd), 0.0), 24.0);
+vec3 baseCol = vec3(0.8);
+if (matID == 1.0) {
+// Mahogany Wood Pedestal with procedural grain
+float grain = noise(vec3(p.xz * 12.0, p.y * 45.0));
+baseCol = mix(vec3(0.22, 0.08, 0.04), vec3(0.38, 0.15, 0.07), grain);
+col = baseCol * (0.28 + 0.72 * diff * sh) + vec3(1.0, 0.85, 0.65) * spec * 0.35 * sh;
+}
+else if (matID == 2.0) {
+// Shiny Brass Gold Trim
+baseCol = vec3(0.95, 0.75, 0.25);
+col = baseCol * (0.3 + 0.7 * diff * sh) + vec3(1.0, 0.95, 0.7) * spec * 1.2;
+}
+else if (matID == 3.0 || matID == 4.0) {
+// Crisp Snow Mound & Snowman Body
+baseCol = vec3(0.88, 0.94, 1.0);
+float rim = pow(1.0 - max(dot(n, -rd), 0.0), 3.0);
+col = baseCol * (0.38 + 0.65 * diff * sh) + vec3(0.6, 0.8, 1.0) * rim * 0.25;
+}
+else if (matID == 5.0) {
+// Coal Hat & Eyes
+col = vec3(0.06, 0.06, 0.08) * (0.3 + 0.7 * diff) + vec3(0.8) * spec * 0.4;
+}
+else if (matID == 6.0) {
+// Orange Carrot Nose
+col = vec3(0.95, 0.42, 0.06) * (0.35 + 0.7 * diff);
+}
+else if (matID == 7.0) {
+// Festive Red Scarf
+col = vec3(0.85, 0.1, 0.12) * (0.35 + 0.7 * diff * sh);
+}
+else if (matID == 8.0) {
+// Miniature Pine Tree with snow tips
+float snowTip = smoothstep(0.35, 0.75, n.y);
+baseCol = mix(vec3(0.05, 0.26, 0.1), vec3(0.88, 0.95, 1.0), snowTip);
+col = baseCol * (0.32 + 0.7 * diff * sh);
+}
+else if (matID == 9.0) {
+// Dark Wooden Tabletop with soft reflection
+float tblGrain = noise(p * vec3(4.0, 1.0, 28.0)) * 0.15;
+baseCol = vec3(0.11, 0.06, 0.04) * (0.85 + tblGrain);
+float distFade = exp(-length(p.xz) * 0.22);
+col = mix(renderRoomBackdrop(rd), baseCol * (0.25 + 0.75 * diff * sh), distFade);
+}
+else if (matID == 10.0) {
+// Red & White Striped Candy Cane
+float stripe = step(0.0, sin((p.y + p.x * 0.8) * 65.0));
+baseCol = mix(vec3(0.95, 0.95, 0.98), vec3(0.88, 0.1, 0.12), stripe);
+col = baseCol * (0.38 + 0.65 * diff * sh) + vec3(1.0) * spec * 0.5;
+}
+}
+// --- Render Glass Dome & Swirling Inside Snow ---
+if (glassHit.x > 0.0) {
+vec3 hitPos = ro + rd * glassHit.x;
+// Only draw glass above the wooden collar (y > -0.49)
+if (hitPos.y > -0.49) {
+float exitT = min(glassHit.y, t);
+// 1. Add 3D swirling snowflakes between glass entry and opaque hit
+if (exitT > glassHit.x) {
+col += renderInsideSnow(ro, rd, glassHit.x, exitT, globeCenter, globeRadius);
+}
+// 2. Glass Fresnel Rim & Specular Studio Reflections
+vec3 glassN = normalize(hitPos - globeCenter);
+float fresnel = pow(1.0 - max(dot(glassN, -rd), 0.0), 3.2);
+// Crisp window-light reflection arc on the glass dome
+vec3 reflDir = reflect(rd, glassN);
+float studioSpec = pow(max(dot(glassN, normalize(lightDir - rd)), 0.0), 90.0);
+float softWindow = smoothstep(0.65, 0.85, dot(reflDir, normalize(vec3(-0.5, 0.7, 0.5))));
+// Subtle cool glass tint + bright Fresnel edge
+col = mix(col, vec3(0.82, 0.92, 1.0), fresnel * 0.42);
+col += vec3(1.0, 0.98, 0.95) * studioSpec * 1.4;
+col += vec3(0.85, 0.92, 1.0) * softWindow * 0.18;
+}
+}
+// Tone Mapping, Vignette & Gamma Correction
+col *= 1.0 - 0.32 * dot(uv, uv);
+col = col / (col + vec3(0.85));
+col = pow(max(col, 0.0), vec3(0.4545));
+fragColor = vec4(col, 1.0);
+}

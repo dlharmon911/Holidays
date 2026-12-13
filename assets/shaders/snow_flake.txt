@@ -1,0 +1,246 @@
+// 3D Rotating Crystal Snowflake - Pure Procedural GLSL for Shadertoy
+// Features: Six-fold hexagonal symmetry folding, faceted beveled ice crystal SDF,
+// subsurface ice glow, iridescent dispersion glints, and winter bokeh backdrop.
+// No external textures or channels required!
+
+#define MAX_STEPS 100
+#define MAX_DIST 20.0
+#define SURF_DIST 0.001
+#define PI 3.14159265359
+
+// --- Hash & Noise Utilities ---
+float hash11(float p) {
+    p = fract(p * 0.1031);
+    p *= p + 33.33;
+    p *= p + p;
+    return fract(p);
+}
+
+vec2 hash22(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.xx + p3.yz) * p3.zy);
+}
+
+mat2 rot(float a) {
+    float s = sin(a), c = cos(a);
+    return mat2(c, -s, s, c);
+}
+
+// --- 3D SDF Primitives ---
+float sdHexPrism(vec3 p, vec2 h) {
+    const vec3 k = vec3(-0.8660254, 0.5, 0.57735);
+    p = abs(p);
+    p.xy -= 2.0 * min(dot(k.xy, p.xy), 0.0) * k.xy;
+    vec2 d = vec2(
+        length(p.xy - vec2(clamp(p.x, -k.z * h.x, k.z * h.x), h.x)) * sign(p.y - h.x),
+        p.z - h.y
+    );
+    return min(max(d.x, d.y), 0.0) + length(max(d, 0.0));
+}
+
+// Beveled 3D crystal strut between two 2D points
+float sdCrystalBranch(vec3 p, vec2 a, vec2 b, float width, float thickness) {
+    vec2 pa = p.xy - a, ba = b - a;
+    float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
+    vec2 q = pa - ba * h;
+    
+    // Taper width slightly toward tip
+    float w = width * (1.0 - 0.25 * h);
+    // Pointed tip cap at h == 1.0
+    float along = length(pa - ba * h);
+    
+    // Chamfered diamond/hexagonal cross-section for crisp crystal facets
+    float d2D = along - w;
+    float dZ = abs(p.z) - thickness * (1.0 - 0.2 * h);
+    float bevel = (d2D + dZ) * 0.7071 + 0.012;
+    return max(max(d2D, dZ), bevel);
+}
+
+// --- 3D Snowflake SDF ---
+float map(vec3 p) {
+    // Smooth 3D tumbling rotation
+    p.xz *= rot(u_time * 0.55);
+    p.yz *= rot(sin(u_time * 0.4) * 0.45);
+    p.xy *= rot(u_time * 0.2);
+
+    // 1. Central Hexagonal Star Core
+    float corePlate = sdHexPrism(p, vec2(0.32, 0.045)) - 0.012;
+    
+    // Raised inner star ridge
+    vec3 pStar = p;
+    pStar.xy *= rot(PI / 6.0);
+    float innerHex = sdHexPrism(pStar, vec2(0.21, 0.068)) - 0.01;
+    float d = min(corePlate, innerHex);
+
+    // 2. Six-Fold Radial Symmetry Folding
+    // Fold XY space into a single 60-degree wedge around the +Y branch axis
+    float angle = atan(p.x, p.y);
+    float sector = PI / 3.0;
+    angle = mod(angle + sector * 0.5, sector) - sector * 0.5;
+    float r = length(p.xy);
+    
+    // Mirror across the branch centerline (x = 0)
+    vec3 fp = vec3(abs(sin(angle)) * r, cos(angle) * r, p.z);
+
+    // Main Radial Spine
+    float mainStem = sdCrystalBranch(fp, vec2(0.0, 0.15), vec2(0.0, 1.38), 0.055, 0.058);
+    
+    // Decorative Diamond Tip at end of main spine
+    vec3 tipP = fp - vec3(0.0, 1.32, 0.0);
+    tipP.xy *= rot(PI * 0.25);
+    float tipDiamond = sdHexPrism(tipP, vec2(0.09, 0.045)) - 0.008;
+    mainStem = min(mainStem, tipDiamond);
+
+    // Three tiers of angled side-branches (dendrites) at 60-degree crystal angles
+    vec2 dir60 = vec2(0.8660254, 0.5); // sin(60), cos(60)
+    
+    // Inner pair of branches
+    float b1 = sdCrystalBranch(fp, vec2(0.0, 0.44), vec2(0.0, 0.44) + dir60 * 0.46, 0.042, 0.046);
+    // Secondary sub-twig on inner branch
+    vec2 subStart = vec2(0.0, 0.44) + dir60 * 0.24;
+    float b1Sub = sdCrystalBranch(fp, subStart, subStart + vec2(0.0, 0.22), 0.028, 0.036);
+
+    // Middle pair of branches
+    float b2 = sdCrystalBranch(fp, vec2(0.0, 0.76), vec2(0.0, 0.76) + dir60 * 0.36, 0.038, 0.042);
+
+    // Outer pair of branches near tip
+    float b3 = sdCrystalBranch(fp, vec2(0.0, 1.05), vec2(0.0, 1.05) + dir60 * 0.21, 0.032, 0.036);
+
+    // Hexagonal ring webbing connecting adjacent main branches
+    vec3 webP = fp - vec3(0.18, 0.31, 0.0);
+    webP.xy *= rot(-PI / 6.0);
+    float web = sdCrystalBranch(webP, vec2(-0.14, 0.0), vec2(0.14, 0.0), 0.026, 0.038);
+
+    float branches = min(min(mainStem, min(b1, b1Sub)), min(min(b2, b3), web));
+    d = min(d, branches);
+
+    // Subtle micro-facet etching along crystal ridges
+    float etch = sin(fp.y * 45.0) * sin(fp.x * 45.0) * 0.0025;
+    return d + etch;
+}
+
+vec3 getNormal(vec3 p) {
+    vec2 e = vec2(0.0012, 0.0);
+    return normalize(vec3(
+        map(p + e.xyy) - map(p - e.xyy),
+        map(p + e.yxy) - map(p - e.yxy),
+        map(p + e.yyx) - map(p - e.yyx)
+    ));
+}
+
+// --- Background Winter Sky & Bokeh ---
+vec3 renderBackdrop(vec3 rd) {
+    vec2 uv = rd.xy / (abs(rd.z) + 0.7);
+    
+    // Deep sapphire-to-indigo gradient
+    vec3 bg = mix(vec3(0.02, 0.06, 0.16), vec3(0.07, 0.18, 0.36), smoothstep(-0.6, 0.6, uv.y));
+    
+    // Soft radial glow behind the snowflake
+    float centerGlow = exp(-length(uv) * 2.2);
+    bg += vec3(0.12, 0.32, 0.58) * centerGlow * 0.65;
+
+    // Drifting out-of-focus snow bokeh circles
+    for (int i = 0; i < 18; i++) {
+        float fi = float(i);
+        vec2 seed = hash22(vec2(fi * 3.1, fi * 7.7));
+        vec2 pos = vec2(
+            mod(seed.x * 2.4 - 1.2 + sin(u_time * 0.25 + fi) * 0.15, 2.4) - 1.2,
+            mod(seed.y * 1.6 - u_time * (0.06 + seed.x * 0.08) + 0.8, 1.6) - 0.8
+        );
+        float d = length(uv - pos);
+        float radius = mix(0.025, 0.075, seed.y);
+        float bokeh = smoothstep(radius, radius * 0.75, d) * 0.16 + exp(-d / radius * 1.5) * 0.08;
+        
+        vec3 tint = mix(vec3(0.5, 0.8, 1.0), vec3(0.95, 0.98, 1.0), seed.x);
+        bg += tint * bokeh * (0.6 + 0.4 * sin(u_time * 2.0 + fi));
+    }
+    return bg;
+}
+
+// --- Spectral Rainbow Dispersion Helper ---
+vec3 spectralColor(float t) {
+    return 0.5 + 0.5 * cos(2.0 * PI * (t + vec3(0.0, 0.33, 0.67)));
+}
+
+void mainImage(out vec4 fragColor, in vec2 fragCoord) {
+    vec2 uv = (fragCoord - 0.5 * u_resolution.xy) / u_resolution.y;
+
+    // Camera setup
+    vec3 ro = vec3(0.0, 0.0, 3.1);
+    vec3 rd = normalize(vec3(uv, -1.35));
+
+    // Raymarch the Crystal Snowflake
+    float t = 0.0;
+    bool hit = false;
+    for (int i = 0; i < MAX_STEPS; i++) {
+        vec3 p = ro + rd * t;
+        float d = map(p);
+        if (d < SURF_DIST) {
+            hit = true;
+            break;
+        }
+        t += d;
+        if (t > MAX_DIST) break;
+    }
+
+    vec3 col = renderBackdrop(rd);
+
+    if (hit) {
+        vec3 p = ro + rd * t;
+        vec3 n = getNormal(p);
+        vec3 viewDir = -rd;
+
+        // Three-point studio lighting for crisp crystal facets
+        vec3 keyLight  = normalize(vec3(0.7, 0.8, 0.9));
+        vec3 fillLight = normalize(vec3(-0.8, -0.3, 0.5));
+        vec3 backLight = normalize(vec3(0.0, 0.4, -1.0));
+
+        // 1. Fresnel Reflection (icy mirror edges)
+        float fresnel = pow(1.0 - max(dot(n, viewDir), 0.0), 2.8);
+
+        // 2. Simulated Internal Refraction + Prismatic Rainbow Dispersion
+        vec3 refrR = refract(rd, n, 0.76);
+        vec3 refrG = refract(rd, n, 0.74);
+        vec3 refrB = refract(rd, n, 0.72);
+        vec3 refrCol = vec3(
+            renderBackdrop(refrR).r,
+            renderBackdrop(refrG).g,
+            renderBackdrop(refrB).b
+        );
+
+        // Iridescent prism glints when facets catch grazing light
+        float dispersionPhase = dot(n, keyLight) * 2.5 + dot(p, vec3(1.5)) + u_time * 0.2;
+        vec3 prismGlint = spectralColor(dispersionPhase) * pow(fresnel, 1.5) * 0.55;
+
+        // 3. Subsurface Ice Scattering (warm/cool translucent glow through thin branches)
+        float sss = clamp(dot(viewDir, -keyLight + n * 0.6), 0.0, 1.0);
+        float backScatter = pow(max(dot(viewDir, -backLight), 0.0), 2.0);
+        vec3 iceBody = mix(vec3(0.35, 0.68, 0.95), vec3(0.85, 0.96, 1.0), sss * 0.7 + backScatter * 0.5);
+
+        // 4. Sharp Diamond Specular Highlights
+        float specKey  = pow(max(dot(n, normalize(keyLight + viewDir)), 0.0), 96.0);
+        float specFill = pow(max(dot(n, normalize(fillLight + viewDir)), 0.0), 48.0);
+        float diffuse  = max(dot(n, keyLight), 0.0) * 0.45 + max(dot(n, fillLight), 0.0) * 0.25;
+
+        // Combine Optical Ice Layers
+        col = mix(refrCol * 0.65 + iceBody * (0.45 + diffuse), vec3(0.88, 0.96, 1.0), fresnel * 0.75);
+        col += prismGlint;
+        col += vec3(1.0, 0.99, 1.0) * specKey * 1.8;
+        col += vec3(0.55, 0.85, 1.0) * specFill * 0.7;
+
+        // Crisp glowing crystal rim highlight
+        col += vec3(0.75, 0.92, 1.0) * pow(fresnel, 4.0) * 0.9;
+    }
+
+    // Subtle Starburst Glint around the center of the crystal
+    float centerRay = length(cross(rd, -ro));
+    col += vec3(0.6, 0.85, 1.0) * exp(-centerRay * 4.5) * 0.16;
+
+    // Tone Mapping, Vignette & Gamma Correction
+    col *= 1.0 - 0.3 * dot(uv, uv);
+    col = col / (col + vec3(0.9));
+    col = pow(max(col, 0.0), vec3(0.4545));
+
+    fragColor = vec4(col, 1.0);
+}

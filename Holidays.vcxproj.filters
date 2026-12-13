@@ -1,0 +1,71 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Filter Include="Source Files">
+      <UniqueIdentifier>{4FC737F1-C7A5-4376-A066-2A32D752A2FF}</UniqueIdentifier>
+      <Extensions>cpp;c;cc;cxx;c++;cppm;ixx;def;odl;idl;hpj;bat;asm;asmx</Extensions>
+    </Filter>
+    <Filter Include="Module Files">
+      <UniqueIdentifier>{93995380-89BD-4b04-88EB-625FBE52EBFB}</UniqueIdentifier>
+      <Extensions>h;hh;hpp;hxx;h++;hm;inl;inc;ipp;xsd</Extensions>
+    </Filter>
+    <Filter Include="Module Files\Partition Files">
+      <UniqueIdentifier>{d5980fce-d2bd-4a82-8a1c-7aab79c14302}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Asset Files">
+      <UniqueIdentifier>{9e45b449-a58e-4d59-969e-5dd1c0f6ba83}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Asset Files\Shader Files">
+      <UniqueIdentifier>{cb8ec53f-fed8-45f0-ab63-249128fb39f8}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="src\main.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="modules\gravity.ixx">
+      <Filter>Module Files</Filter>
+    </ClCompile>
+    <ClCompile Include="modules\partitions\g_app.ixx">
+      <Filter>Module Files\Partition Files</Filter>
+    </ClCompile>
+    <ClCompile Include="modules\partitions\g_common.ixx">
+      <Filter>Module Files\Partition Files</Filter>
+    </ClCompile>
+    <ClCompile Include="modules\partitions\g_constants.ixx">
+      <Filter>Module Files\Partition Files</Filter>
+    </ClCompile>
+    <ClCompile Include="modules\partitions\g_mesh.ixx">
+      <Filter>Module Files\Partition Files</Filter>
+    </ClCompile>
+    <ClCompile Include="modules\partitions\g_shader.ixx">
+      <Filter>Module Files\Partition Files</Filter>
+    </ClCompile>
+    <ClCompile Include="modules\partitions\g_shape.ixx">
+      <Filter>Module Files\Partition Files</Filter>
+    </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <Text Include="assets\shaders\fireplace.txt">
+      <Filter>Asset Files\Shader Files</Filter>
+    </Text>
+    <Text Include="assets\shaders\sleigh_ride.txt">
+      <Filter>Asset Files\Shader Files</Filter>
+    </Text>
+    <Text Include="assets\shaders\snow_flake.txt">
+      <Filter>Asset Files\Shader Files</Filter>
+    </Text>
+    <Text Include="assets\shaders\snow_flake_blizzard.txt">
+      <Filter>Asset Files\Shader Files</Filter>
+    </Text>
+    <Text Include="assets\shaders\snow_globe.txt">
+      <Filter>Asset Files\Shader Files</Filter>
+    </Text>
+    <Text Include="assets\shaders\snowy_tree.txt">
+      <Filter>Asset Files\Shader Files</Filter>
+    </Text>
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="packages.config" />
+  </ItemGroup>
+</Project>

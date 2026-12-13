@@ -1,0 +1,327 @@
+// Santa's Sleigh & Reindeer - Pure Procedural GLSL for Shadertoy
+// Features: Animated galloping reindeer team, glowing red Rudolph nose,
+// Santa's sleigh with stardust trail, giant full moon, Aurora Borealis,
+// and a snowy winter village with warm glowing windows.
+// No external textures or channels required!
+
+#define PI 3.14159265359
+
+// --- Hash & Noise Utilities ---
+float hash11(float p) {
+    p = fract(p * 0.1031);
+    p *= p + 33.33;
+    p *= p + p;
+    return fract(p);
+}
+
+float hash21(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+}
+
+vec2 hash22(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.xx + p3.yz) * p3.zy);
+}
+
+float noise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    float a = hash21(i);
+    float b = hash21(i + vec2(1.0, 0.0));
+    float c = hash21(i + vec2(0.0, 1.0));
+    float d = hash21(i + vec2(1.0, 1.0));
+    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+
+// --- 2D Signed Distance Functions ---
+float sdSegment(vec2 p, vec2 a, vec2 b) {
+    vec2 pa = p - a, ba = b - a;
+    float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
+    return length(pa - ba * h);
+}
+
+float sdBox(vec2 p, vec2 b) {
+    vec2 d = abs(p) - b;
+    return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0);
+}
+
+// Smooth minimum for organic silhouettes
+float smin(float a, float b, float k) {
+    float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0);
+    return mix(b, a, h) - k * h * (1.0 - h);
+}
+
+// --- Procedural Reindeer Silhouette ---
+float sdReindeer(vec2 p, float phase) {
+    // Gallop cycle angles
+    float g1 = sin(phase);
+    float g2 = cos(phase);
+    
+    // Torso & Chest
+    float body = sdSegment(p, vec2(-0.045, 0.0), vec2(0.04, 0.008)) - 0.022;
+    
+    // Neck & Head
+    vec2 neckBase = vec2(0.038, 0.012);
+    vec2 headPos = vec2(0.068, 0.048 + g1 * 0.004);
+    float neck = sdSegment(p, neckBase, headPos) - 0.014;
+    float snout = sdSegment(p, headPos, headPos + vec2(0.026, -0.006)) - 0.009;
+    float d = smin(body, smin(neck, snout, 0.008), 0.008);
+    
+    // Antlers
+    vec2 antBase = headPos + vec2(-0.004, 0.01);
+    float ant1 = sdSegment(p, antBase, antBase + vec2(-0.018, 0.032)) - 0.0025;
+    float ant2 = sdSegment(p, antBase + vec2(-0.009, 0.016), antBase + vec2(0.006, 0.028)) - 0.002;
+    d = min(d, min(ant1, ant2));
+    
+    // Tail
+    float tail = sdSegment(p, vec2(-0.052, 0.012), vec2(-0.065, 0.024)) - 0.004;
+    d = min(d, tail);
+    
+    // Front Legs (2-jointed gallop)
+    vec2 shoulder = vec2(0.035, -0.008);
+    vec2 fKnee1 = shoulder + vec2(0.028 * g1, -0.025);
+    vec2 fFoot1 = fKnee1 + vec2(0.025 * g2 - 0.01, -0.025);
+    float fLeg1 = min(sdSegment(p, shoulder, fKnee1), sdSegment(p, fKnee1, fFoot1)) - 0.0045;
+    
+    vec2 fKnee2 = shoulder + vec2(0.028 * sin(phase + 0.7), -0.025);
+    vec2 fFoot2 = fKnee2 + vec2(0.025 * cos(phase + 0.7) - 0.01, -0.025);
+    float fLeg2 = min(sdSegment(p, shoulder, fKnee2), sdSegment(p, fKnee2, fFoot2)) - 0.004;
+    
+    // Back Legs
+    vec2 hip = vec2(-0.04, -0.008);
+    vec2 bKnee1 = hip + vec2(-0.032 * g1, -0.026);
+    vec2 bFoot1 = bKnee1 + vec2(-0.028 * g2, -0.024);
+    float bLeg1 = min(sdSegment(p, hip, bKnee1), sdSegment(p, bKnee1, bFoot1)) - 0.005;
+    
+    vec2 bKnee2 = hip + vec2(-0.032 * sin(phase + 0.7), -0.026);
+    vec2 bFoot2 = bKnee2 + vec2(-0.028 * cos(phase + 0.7), -0.024);
+    float bLeg2 = min(sdSegment(p, hip, bKnee2), sdSegment(p, bKnee2, bFoot2)) - 0.0045;
+    
+    d = min(d, min(min(fLeg1, fLeg2), min(bLeg1, bLeg2)));
+    return d;
+}
+
+// --- Procedural Santa's Sleigh Silhouette ---
+float sdSleigh(vec2 p) {
+    // Curved bottom runners
+    float runnerBase = sdSegment(p, vec2(-0.11, -0.045), vec2(0.11, -0.045)) - 0.004;
+    // Front curl of runner
+    float curl = abs(length(p - vec2(0.11, -0.025)) - 0.02) - 0.004;
+    if (p.x < 0.11) curl = 1.0;
+    // Struts connecting runner to sleigh body
+    float strut1 = sdSegment(p, vec2(-0.06, -0.045), vec2(-0.05, -0.015)) - 0.0035;
+    float strut2 = sdSegment(p, vec2(0.06, -0.045), vec2(0.05, -0.015)) - 0.0035;
+    
+    // Sleigh carriage body
+    float body = sdBox(p - vec2(0.0, 0.005), vec2(0.095, 0.024)) - 0.008;
+    // High curved backrest
+    float back = sdSegment(p, vec2(-0.095, 0.01), vec2(-0.115, 0.055)) - 0.012;
+    // Curved dashboard front
+    float front = sdSegment(p, vec2(0.095, 0.01), vec2(0.105, 0.038)) - 0.01;
+    float sleighBody = smin(body, min(back, front), 0.012);
+    
+    // Toy Sack in the back
+    float sack = length((p - vec2(-0.055, 0.042)) * vec2(0.85, 1.0)) - 0.036;
+    
+    // Santa Silhouette (Torso, Head, Hat with Pom-Pom)
+    float santaBody = length((p - vec2(0.015, 0.042)) * vec2(0.9, 0.85)) - 0.028;
+    float santaHead = length(p - vec2(0.022, 0.075)) - 0.015;
+    float hat = sdSegment(p, vec2(0.018, 0.086), vec2(-0.012, 0.102)) - 0.008;
+    float pom = length(p - vec2(-0.016, 0.102)) - 0.006;
+    
+    float d = min(min(runnerBase, curl), min(strut1, strut2));
+    d = min(d, sleighBody);
+    d = smin(d, sack, 0.006);
+    d = smin(d, santaBody, 0.006);
+    d = min(d, min(santaHead, min(hat, pom)));
+    return d;
+}
+
+// --- Aurora Borealis ---
+vec3 renderAurora(vec2 uv, float time) {
+    vec3 col = vec3(0.0);
+    for (int i = 0; i < 3; i++) {
+        float fi = float(i);
+        float wave = sin(uv.x * (2.5 + fi * 0.8) + time * (0.35 + fi * 0.1) + fi * 2.0) * 0.12;
+        wave += cos(uv.x * 5.0 - time * 0.25) * 0.04;
+        
+        float yCenter = 0.22 + fi * 0.06 + wave;
+        float dist = uv.y - yCenter;
+        
+        // Vertical curtain streaks
+        float streaks = 0.5 + 0.5 * sin(uv.x * 28.0 + sin(uv.y * 6.0 + time) * 2.0 + fi);
+        float ribbon = exp(-abs(dist) * 14.0) * smoothstep(-0.05, 0.25, dist + 0.15);
+        ribbon *= (0.6 + 0.4 * streaks);
+        
+        vec3 aCol = mix(vec3(0.05, 0.85, 0.45), vec3(0.25, 0.35, 0.95), smoothstep(0.0, 0.22, dist));
+        col += aCol * ribbon * 0.28;
+    }
+    return col;
+}
+
+void mainImage(out vec4 fragColor, in vec2 fragCoord) {
+    vec2 uv = (fragCoord - 0.5 * u_resolution.xy) / u_resolution.y;
+    
+    // 1. Deep Midnight Sky Gradient
+    vec3 skyCol = mix(vec3(0.06, 0.13, 0.28), vec3(0.01, 0.02, 0.07), smoothstep(-0.2, 0.55, uv.y));
+    
+    // Twinkling Stars
+    vec2 starUV = uv * 24.0;
+    vec2 sid = floor(starUV);
+    vec2 sf = fract(starUV) - 0.5;
+    vec2 srnd = hash22(sid);
+    if (srnd.x > 0.91 && uv.y > -0.15) {
+        float dStar = length(sf - (srnd - 0.5) * 0.65);
+        float twinkle = 0.55 + 0.45 * sin(u_time * (2.5 + srnd.y * 4.0) + srnd.x * 30.0);
+        skyCol += vec3(0.9, 0.95, 1.0) * smoothstep(0.06, 0.0, dStar) * twinkle * 1.3;
+    }
+    
+    // Add Aurora Borealis
+    skyCol += renderAurora(uv, u_time);
+    
+    // 2. Giant Glowing Full Moon
+    vec2 moonPos = vec2(-0.32, 0.22);
+    float dMoon = length(uv - moonPos);
+    float moonMask = smoothstep(0.185, 0.18, dMoon);
+    
+    // Subtle lunar craters using procedural noise
+    float craters = noise((uv - moonPos) * 28.0) * 0.12 + noise((uv - moonPos) * 65.0) * 0.05;
+    vec3 moonCol = vec3(1.0, 0.97, 0.88) * (0.92 - craters);
+    
+    // Atmospheric Moon Halo
+    skyCol += vec3(0.35, 0.48, 0.72) * exp(-dMoon * 4.2) * 0.55;
+    skyCol += vec3(0.85, 0.88, 0.95) * exp(-dMoon * 14.0) * 0.45;
+    vec3 col = mix(skyCol, moonCol, moonMask);
+    
+    // 3. Santa's Sleigh & Reindeer Flight Path
+    // Loops smoothly across the sky from left to right
+    float cycle = fract(u_time * 0.095);
+    float flightX = mix(-1.25, 1.35, cycle);
+    float flightY = 0.12 + sin(flightX * 2.2) * 0.08 + flightX * 0.08;
+    float pitch = cos(flightX * 2.2) * 0.18 + 0.08; // Sleigh tilts along flight curve
+    
+    vec2 sleighOrigin = vec2(flightX, flightY);
+    float c = cos(-pitch), s = sin(-pitch);
+    vec2 localP = mat2(c, -s, s, c) * (uv - sleighOrigin);
+    
+    // Magic Golden Stardust Trail behind the sleigh
+    if (localP.x < -0.05 && localP.x > -0.85) {
+        float trailWave = sin(localP.x * 18.0 - u_time * 8.0) * 0.015 * (-localP.x * 2.0);
+        float trailDist = abs(localP.y - trailWave);
+        float fade = smoothstep(-0.85, -0.08, localP.x);
+        
+        // Soft ribbon glow
+        col += vec3(1.0, 0.82, 0.35) * exp(-trailDist * 45.0) * fade * 0.65;
+        
+        // Sparkling dust particles
+        vec2 dustUV = localP * vec2(35.0, 45.0) + vec2(u_time * 6.0, 0.0);
+        vec2 did = floor(dustUV);
+        vec2 df = fract(dustUV) - 0.5;
+        vec2 drnd = hash22(did);
+        if (drnd.x > 0.78 && abs(localP.y) < 0.06) {
+            float dd = length(df - (drnd - 0.5) * 0.6);
+            float sparkle = smoothstep(0.12, 0.0, dd) * fade * (0.5 + 0.5 * sin(u_time * 10.0 + drnd.y * 20.0));
+            col += vec3(1.0, 0.9, 0.5) * sparkle * 1.4;
+        }
+    }
+    
+    // Assemble Sleigh + 4 Pairs of Galloping Reindeer
+    float dTeam = sdSleigh(localP);
+    vec2 rudolphNosePos = vec2(0.0);
+    
+    for (int i = 0; i < 4; i++) {
+        float fi = float(i);
+        float rx = 0.22 + fi * 0.145;
+        float ry = 0.015 + sin(u_time * 7.0 - fi * 0.9) * 0.012;
+        vec2 rPos = vec2(rx, ry);
+        
+        float phase = u_time * 9.5 - fi * 0.85;
+        float dDeer = sdReindeer(localP - rPos, phase);
+        dTeam = min(dTeam, dDeer);
+        
+        // Reins connecting sleigh to each reindeer
+        vec2 prevAnchor = (i == 0) ? vec2(0.09, 0.025) : vec2(0.22 + (fi - 1.0) * 0.145 + 0.04, 0.025);
+        vec2 currAnchor = rPos + vec2(0.04, 0.015);
+        float sag = sin(clamp((localP.x - prevAnchor.x) / (currAnchor.x - prevAnchor.x), 0.0, 1.0) * PI) * 0.012;
+        float dRein = sdSegment(localP + vec2(0.0, sag), prevAnchor, currAnchor) - 0.0015;
+        dTeam = min(dTeam, dRein);
+        
+        // Save Rudolph's nose position (front reindeer, i == 3)
+        if (i == 3) {
+		float g1 = sin(phase);
+rudolphNosePos = rPos + vec2(0.095, 0.042 + g1 * 0.004);
+}
+}
+// Render crisp dark silhouette of Santa & Reindeer
+float silhouetteMask = smoothstep(0.003, -0.002, dTeam);
+col = mix(col, vec3(0.02, 0.03, 0.06), silhouetteMask);
+// Rudolph's Glowing Red Nose!
+float dNose = length(localP - rudolphNosePos);
+float nosePulse = 0.85 + 0.15 * sin(u_time * 8.0);
+col += vec3(1.0, 0.12, 0.1) * exp(-dNose * 55.0) * 1.8 * nosePulse;
+col += vec3(1.0, 0.25, 0.2) * smoothstep(0.009, 0.002, dNose);
+// 4. Distant Snowy Mountains
+float mtnY = -0.22 + abs(sin(uv.x * 2.8 + 0.5)) * 0.14 + noise(vec2(uv.x * 6.0, 1.0)) * 0.05;
+if (uv.y < mtnY) {
+float snowCap = smoothstep(mtnY - 0.06, mtnY, uv.y);
+col = mix(vec3(0.07, 0.13, 0.25), vec3(0.45, 0.58, 0.78), snowCap);
+}
+// 5. Rolling Snowy Hills & Village Silhouettes
+float hill1 = -0.32 + sin(uv.x * 2.2 - 0.8) * 0.045;
+if (uv.y < hill1) {
+col = mix(vec3(0.35, 0.48, 0.68), vec3(0.68, 0.8, 0.95), smoothstep(hill1 - 0.08, hill1, uv.y));
+}
+// Cozy Village Cabins along the hill crest
+for (int i = -4; i <= 4; i++) {
+float fi = float(i);
+float hx = fi * 0.22 + sin(fi * 3.1) * 0.04;
+float hy = -0.32 + sin(hx * 2.2 - 0.8) * 0.045;
+vec2 hp = uv - vec2(hx, hy);
+// Cabin walls + pitched roof
+float dWall = sdBox(hp - vec2(0.0, 0.025), vec2(0.032, 0.025));
+float dRoof = max(abs(hp.x) * 0.85 + (hp.y - 0.075), -hp.y + 0.048);
+if (dWall < 0.0 || dRoof < 0.0) {
+col = vec3(0.04, 0.06, 0.12);
+// Warm glowing cabin windows
+float dWin = sdBox(abs(hp - vec2(0.0, 0.025)) - vec2(0.014, 0.0), vec2(0.006, 0.007));
+if (dWin < 0.0) {
+col = vec3(1.0, 0.78, 0.3);
+}
+}
+}
+// 6. Foreground Snowbank & Pine Trees
+float fgHill = -0.41 + cos(uv.x * 1.9 + 0.4) * 0.04;
+if (uv.y < fgHill) {
+col = mix(vec3(0.55, 0.68, 0.85), vec3(0.85, 0.92, 1.0), smoothstep(fgHill - 0.06, fgHill, uv.y));
+}
+for (int i = -6; i <= 6; i++) {
+float fi = float(i);
+float tx = fi * 0.16 + hash11(fi * 5.7) * 0.06;
+float ty = -0.41 + cos(tx * 1.9 + 0.4) * 0.04 - 0.01;
+float th = 0.08 + hash11(fi * 9.2) * 0.05;
+vec2 tp = uv - vec2(tx, ty);
+if (tp.y > 0.0 && tp.y < th && abs(tp.x) < (th - tp.y) * 0.42) {
+col = vec3(0.02, 0.05, 0.1);
+}
+}
+// 7. Gentle Foreground Falling Snow
+for (int l = 0; l < 3; l++) {
+float fl = float(l);
+vec2 st = uv * (7.0 + fl * 4.5);
+st.y += u_time * (0.3 + fl * 0.12);
+st.x += sin(u_time * 0.7 + fl + st.y * 0.5) * 0.25;
+vec2 id = floor(st);
+vec2 f = fract(st) - 0.5;
+vec2 rnd = hash22(id + fl * 13.7);
+float d = length(f - (rnd - 0.5) * 0.65);
+col += vec3(0.95, 0.98, 1.0) * smoothstep(0.055, 0.01, d) * (0.65 - fl * 0.15);
+}
+// Soft Vignette & Gamma Correction
+col *= 1.0 - 0.35 * dot(uv, uv);
+col = pow(max(col, 0.0), vec3(0.4545));
+fragColor = vec4(col, 1.0);
+}
